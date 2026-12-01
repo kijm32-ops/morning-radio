@@ -1,6 +1,6 @@
 # Session State
 
-Updated: 2026-10-06
+Updated: 2026-12-01
 
 ## Execution profile
 
@@ -22,42 +22,29 @@ ESCALATION_COUNT: 0
 
 ## Current goal
 
-MORNING RADIO v0.1을 수동 end-to-end 검증까지 끌고 가고, 그 전에 저장소 상태를 정리한다.
+매일 07:45 KST 자동 실행을 켜고, 첫 end-to-end 성공(플레이어·오디오·카카오 버튼)을 확인한다.
 
 ## Current source state
 
-- `main`은 v0.1 파이프라인과 Kakao refresh token 회전 저장 수정(`daaf95f`)까지 반영되어 있다.
-- ai-harness 적용은 PR #3(`chore/apply-ai-harness`)로 열려 있다.
-- Windows에서 `ZoneInfo("Asia/Seoul")`이 실패하는 문제는 `tzdata` 추가로 PR #4에서 수정 중이다.
-- `data/kakao_auth.json`이 없다. 카카오 최초 인증은 아직 하지 않은 것으로 보인다.
-
-## Completed
-
-- 저장소 현황 조사 (README, 소스, 워크플로, 브랜치)
-- Windows 로컬 검증: `compileall` 통과, `pytest` 5개 통과 (`tzdata` 설치 후)
-- PR #4: `requirements.txt`에 `tzdata` 추가
-
-## Current task
-
-없음 (PR #3, #4 리뷰와 병합 대기)
+- `main`(`6cc56af`, 2026-11-11): v0.1 파이프라인, 카카오 토큰 회전 저장, Gemini 재시도·타임아웃·하루 한도 비재시도, Gmail 전체 검색.
+- Secrets 6종, `data/kakao_auth.json`(암호화), GitHub Pages(workflow 방식) 모두 설정됨.
+- `feat/daily-schedule` 브랜치: 매일 22:45 UTC 예약 실행, 예약 실행 시 `source_mode` 기본값 `gmail`, 동시 실행 방지, Gemini 과부하 시 종료 코드 75 → 15분 뒤 재실행(최대 3번), 작업 제한 90분.
 
 ## Pending
 
-- PR #3, #4 병합
-- GitHub Actions Secrets 6종 등록 (`GEMINI_API_KEY`, `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_TOKEN_ENCRYPTION_KEY`)
-- `python setup_kakao.py`로 `data/kakao_auth.json` 생성 후 push (사용자가 직접 수행)
-- GitHub Pages 활성화
-- Build Morning Radio 워크플로 수동 실행과 플레이어/오디오/Kakao 버튼 확인
-- 수동 검증 후 07:30 자동 실행 스케줄 활성화
+- `feat/daily-schedule` 병합.
+- 첫 성공 실행에서 Pages 플레이어, 실제 오디오, 카카오 `▶ 출근길에 듣기` 버튼 확인. 아직 한 번도 끝까지 성공하지 못했다.
 
 ## Known risks
 
-- `gemini-3.8-flash`, `gemini-3.8-flash-tts` 모델명이 유효한지 실행으로 확인하지 못했다.
-- Windows 로컬의 기본 `python`을 다른 프로젝트와 공유하므로 이 프로젝트는 `.venv`로 분리해서 쓴다.
+- Gemini 무료 등급 Director 모델 하루 20회 한도. 과부하로 3번 재실행하면 Director 호출이 최대 15회까지 쓰일 수 있다.
+- GitHub 예약 실행은 지연되거나 건너뛸 수 있다.
+- 소스를 Gmail 제목으로 찾으므로 브리핑 메일 제목이 바뀌면 해당 소스가 실패한다.
 
 ## Last validated
 
-- 2026-10-06: Windows에서 `python -m compileall -q morning_radio tests`, `python -m pytest -q` (5 passed). 워크플로와 Gemini/Gmail/Kakao 연동은 실행하지 않았다.
+- 2026-12-01: macOS Python 3.12 `.venv`에서 `python -m pytest -q` 22 passed. 수동 실행(run 46658010495): World·Morning 소스 정상, Director가 Gemini 503 과부하로 5회 재시도 후 실패.
+- 2026-10-06: 수동 실행이 Gemini 무료 등급 하루 20회 한도로 실패. 모델명 `gemini-3.8-flash`는 유효함을 오류 메시지로 확인.
 
 ## Handoff
 
@@ -65,4 +52,4 @@ MORNING RADIO v0.1을 수동 end-to-end 검증까지 끌고 가고, 그 전에 �
 - Previous role: 없음
 - Next role: 없음
 - Reason: 없음
-- Exact resume point: PR #3, #4 병합 후 Secrets 등록과 카카오 최초 설정부터 진행한다.
+- Exact resume point: `feat/daily-schedule` 병합 후 첫 예약 실행 결과를 확인한다.

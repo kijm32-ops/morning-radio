@@ -8,6 +8,14 @@ on:
         type: choice
         options: [gmail]
         default: gmail
+  schedule:
+    # 22:45 UTC = 07:45 KST, after Morning (~07:10) and World (~07:27) briefings
+    # arrive. GitHub may start scheduled runs some minutes late.
+    - cron: '45 22 * * *'
+
+concurrency:
+  group: morning-radio
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -17,7 +25,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,8 +45,21 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          SOURCE_MODE: ${{ inputs.source_mode }}
-        run: python -m morning_radio.main --source-mode "$SOURCE_MODE"
+          SOURCE_MODE: ${{ inputs.source_mode || 'gmail' }}
+        # Exit code 75 means Gemini was still overloaded after in-process retries.
+        # Wait and rebuild from scratch, up to three runs in all.
+        run: |
+          for run in 1 2 3; do
+            code=0
+            python -m morning_radio.main --source-mode "$SOURCE_MODE" || code=$?
+            if [ "$code" -ne 75 ]; then exit "$code"; fi
+            if [ "$run" -lt 3 ]; then
+              echo "::warning::Gemini overloaded (run $run/3); trying again in 15 minutes."
+              sleep 900
+            fi
+          done
+          echo "::error::Gemini stayed overloaded after 3 runs."
+          exit 1
       - name: Upload diagnostic artifact
         if: always()
         uses: actions/upload-artifact@v4

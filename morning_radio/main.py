@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -10,6 +11,7 @@ from .audio import combine_to_mp3, duration_seconds
 from .config import Settings
 from .director import build_episode_plan
 from .player import build_player_site
+from .retry import is_transient
 from .sources import collect_from_directory, collect_from_gmail
 from .tts import synthesize_segments
 
@@ -24,7 +26,24 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+# sysexits EX_TEMPFAIL: the workflow waits and runs the build again on this code.
+EXIT_TRY_LATER = 75
+
+
 def main() -> int:
+    try:
+        return build()
+    except Exception as exc:
+        if not is_transient(exc):
+            raise
+        print(
+            f"[main] temporary failure after retries: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        return EXIT_TRY_LATER
+
+
+def build() -> int:
     load_dotenv()
     args = parse_args()
     settings = Settings.from_env()
