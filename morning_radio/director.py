@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from .config import Settings
 from .gemini import make_client
 from .models import EpisodePlan, SourceDocument
-from .retry import call_with_retry
+from .retry import call_with_model_fallback
 
 KST = ZoneInfo("Asia/Seoul")
 # 응답이 없는 호출이 Actions 작업을 무한정 붙잡지 않도록 요청마다 제한한다.
@@ -80,9 +80,10 @@ style은 짧은 영어 구문으로 작성해도 된다.
 """
 
     client = make_client(settings.gemini_api_key)
-    interaction = call_with_retry(
-        lambda: client.interactions.create(
-            model=settings.director_model,
+    interaction = call_with_model_fallback(
+        settings.director_models,
+        lambda model: client.interactions.create(
+            model=model,
             input=prompt,
             response_format={
                 "type": "text",

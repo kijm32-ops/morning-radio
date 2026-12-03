@@ -45,6 +45,10 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          # Optional repository variables, comma-separated, tried in order when the
+          # main model stays overloaded or its daily quota is spent.
+          DIRECTOR_FALLBACK_MODELS: ${{ vars.DIRECTOR_FALLBACK_MODELS }}
+          TTS_FALLBACK_MODELS: ${{ vars.TTS_FALLBACK_MODELS }}
           SOURCE_MODE: ${{ inputs.source_mode || 'gmail' }}
         # Exit code 75 means Gemini was still overloaded after in-process retries.
         # Wait and rebuild from scratch, up to three runs in all.

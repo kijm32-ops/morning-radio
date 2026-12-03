@@ -4,6 +4,10 @@ import os
 from dataclasses import dataclass
 
 
+def _list_env(name: str) -> tuple[str, ...]:
+    return tuple(item.strip() for item in os.getenv(name, "").split(",") if item.strip())
+
+
 def _int_env(name: str, default: int) -> int:
     raw = os.getenv(name)
     if not raw:
@@ -22,6 +26,8 @@ class Settings:
     source_max_age_hours: int
     director_model: str
     tts_model: str
+    director_fallback_models: tuple[str, ...]
+    tts_fallback_models: tuple[str, ...]
     voice_a: str
     voice_b: str
     target_minutes: int
@@ -42,6 +48,8 @@ class Settings:
             source_max_age_hours=_int_env("SOURCE_MAX_AGE_HOURS", 36),
             director_model=os.getenv("DIRECTOR_MODEL", "gemini-3.8-flash").strip(),
             tts_model=os.getenv("TTS_MODEL", "gemini-3.8-flash-tts").strip(),
+            director_fallback_models=_list_env("DIRECTOR_FALLBACK_MODELS"),
+            tts_fallback_models=_list_env("TTS_FALLBACK_MODELS"),
             voice_a=os.getenv("VOICE_A", "Puck").strip(),
             voice_b=os.getenv("VOICE_B", "Kore").strip(),
             target_minutes=_int_env("TARGET_MINUTES", 18),
@@ -53,3 +61,15 @@ class Settings:
                 "https://kijm32-ops.github.io/morning-radio/",
             ).strip(),
         )
+
+    @property
+    def director_models(self) -> list[str]:
+        return _unique([self.director_model, *self.director_fallback_models])
+
+    @property
+    def tts_models(self) -> list[str]:
+        return _unique([self.tts_model, *self.tts_fallback_models])
+
+
+def _unique(models: list[str]) -> list[str]:
+    return list(dict.fromkeys(m for m in models if m))
