@@ -66,3 +66,13 @@ def test_settings_model_lists(monkeypatch):
     settings = Settings.from_env()
     assert settings.director_models == ["main", "x", "y"]
     assert settings.tts_models == [settings.tts_model]
+
+
+def test_thinking_level_only_for_main_model(monkeypatch):
+    from morning_radio.director import _generation_config
+
+    monkeypatch.setenv("DIRECTOR_MODEL", "main")
+    monkeypatch.setenv("DIRECTOR_THINKING_LEVEL", "medium")
+    settings = Settings.from_env()
+    assert _generation_config(settings, "main") == {"thinking_level": "medium"}
+    assert _generation_config(settings, "lite") == {}

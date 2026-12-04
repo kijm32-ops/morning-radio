@@ -49,6 +49,7 @@ jobs:
           # main model stays overloaded or its daily quota is spent.
           DIRECTOR_FALLBACK_MODELS: ${{ vars.DIRECTOR_FALLBACK_MODELS }}
           TTS_FALLBACK_MODELS: ${{ vars.TTS_FALLBACK_MODELS }}
+          DIRECTOR_THINKING_LEVEL: ${{ vars.DIRECTOR_THINKING_LEVEL || 'high' }}
           SOURCE_MODE: ${{ inputs.source_mode || 'gmail' }}
         # Exit code 75 means Gemini was still overloaded after in-process retries.
         # Wait and rebuild from scratch, up to three runs in all.

@@ -27,6 +27,7 @@ class Settings:
     director_model: str
     tts_model: str
     director_fallback_models: tuple[str, ...]
+    director_thinking_level: str
     tts_fallback_models: tuple[str, ...]
     voice_a: str
     voice_b: str
@@ -49,6 +50,7 @@ class Settings:
             director_model=os.getenv("DIRECTOR_MODEL", "gemini-3.8-flash").strip(),
             tts_model=os.getenv("TTS_MODEL", "gemini-3.8-flash-tts").strip(),
             director_fallback_models=_list_env("DIRECTOR_FALLBACK_MODELS"),
+            director_thinking_level=os.getenv("DIRECTOR_THINKING_LEVEL", "high").strip(),
             tts_fallback_models=_list_env("TTS_FALLBACK_MODELS"),
             voice_a=os.getenv("VOICE_A", "Puck").strip(),
             voice_b=os.getenv("VOICE_B", "Kore").strip(),

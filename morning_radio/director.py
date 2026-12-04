@@ -56,6 +56,14 @@ def _source_block(doc: SourceDocument) -> str:
     )
 
 
+def _generation_config(settings: Settings, model: str) -> dict:
+    """Thinking level only for the main model: a lighter fallback model may not
+    accept the same level, and a rejected request would not fall back further."""
+    if model == settings.director_model and settings.director_thinking_level:
+        return {"thinking_level": settings.director_thinking_level}
+    return {}
+
+
 def build_episode_plan(settings: Settings, sources: list[SourceDocument]) -> EpisodePlan:
     if not settings.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY가 필요합니다.")
@@ -90,7 +98,7 @@ style은 짧은 영어 구문으로 작성해도 된다.
                 "mime_type": "application/json",
                 "schema": EpisodePlan.model_json_schema(),
             },
-            generation_config={"thinking_level": "high"},
+            generation_config=_generation_config(settings, model),
             timeout=DIRECTOR_TIMEOUT_SECONDS,
         ),
         label="director",
