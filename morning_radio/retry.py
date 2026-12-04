@@ -65,3 +65,38 @@ def call_with_retry(
             )
             sleep(delay)
     raise AssertionError("unreachable")
+
+
+def call_with_model_fallback(
+    models: list[str],
+    call: Callable[[str], T],
+    *,
+    label: str,
+    attempts: int = 5,
+    sleep: Callable[[float], None] = time.sleep,
+    on_model: Callable[[str], None] | None = None,
+) -> T:
+    """Try each model in order. Moves to the next one when a model stays overloaded
+    after retries or its daily quota is spent (quotas are per model). Any other error
+    is raised at once."""
+    if not models:
+        raise ValueError("no models configured")
+    for index, model in enumerate(models):
+        try:
+            result = call_with_retry(
+                lambda: call(model), label=f"{label} [{model}]", attempts=attempts, sleep=sleep
+            )
+        except Exception as exc:
+            last = index == len(models) - 1
+            if last or not (is_transient(exc) or is_daily_quota_exhausted(exc)):
+                raise
+            print(
+                f"[fallback] {label}: {model} unavailable ({type(exc).__name__}); "
+                f"trying {models[index + 1]}",
+                file=sys.stderr,
+            )
+            continue
+        if on_model:
+            on_model(model)
+        return result
+    raise AssertionError("unreachable")

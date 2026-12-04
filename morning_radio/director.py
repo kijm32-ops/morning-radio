@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from .config import Settings
 from .gemini import make_client
 from .models import EpisodePlan, SourceDocument
-from .retry import call_with_retry
+from .retry import call_with_model_fallback
 
 KST = ZoneInfo("Asia/Seoul")
 # 응답이 없는 호출이 Actions 작업을 무한정 붙잡지 않도록 요청마다 제한한다.
@@ -56,6 +56,14 @@ def _source_block(doc: SourceDocument) -> str:
     )
 
 
+def _generation_config(settings: Settings, model: str) -> dict:
+    """Thinking level only for the main model: a lighter fallback model may not
+    accept the same level, and a rejected request would not fall back further."""
+    if model == settings.director_model and settings.director_thinking_level:
+        return {"thinking_level": settings.director_thinking_level}
+    return {}
+
+
 def build_episode_plan(settings: Settings, sources: list[SourceDocument]) -> EpisodePlan:
     if not settings.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY가 필요합니다.")
@@ -80,16 +88,17 @@ style은 짧은 영어 구문으로 작성해도 된다.
 """
 
     client = make_client(settings.gemini_api_key)
-    interaction = call_with_retry(
-        lambda: client.interactions.create(
-            model=settings.director_model,
+    interaction = call_with_model_fallback(
+        settings.director_models,
+        lambda model: client.interactions.create(
+            model=model,
             input=prompt,
             response_format={
                 "type": "text",
                 "mime_type": "application/json",
                 "schema": EpisodePlan.model_json_schema(),
             },
-            generation_config={"thinking_level": "high"},
+            generation_config=_generation_config(settings, model),
             timeout=DIRECTOR_TIMEOUT_SECONDS,
         ),
         label="director",

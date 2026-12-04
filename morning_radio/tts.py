@@ -6,7 +6,7 @@ from pathlib import Path
 from .config import Settings
 from .gemini import make_client
 from .models import EpisodePlan, PodcastSegment
-from .retry import call_with_retry
+from .retry import call_with_model_fallback
 
 
 TTS_TIMEOUT_SECONDS = 300.0
@@ -46,11 +46,19 @@ def synthesize_segments(
     output_dir.mkdir(parents=True, exist_ok=True)
     client = make_client(settings.gemini_api_key)
     paths: list[Path] = []
+    # Once a fallback voice model is used, keep it so the voices do not change
+    # between segments.
+    models = settings.tts_models
+
+    def use_from(model: str) -> None:
+        nonlocal models
+        models = models[models.index(model):]
 
     for index, segment in enumerate(plan.segments, start=1):
-        interaction = call_with_retry(
-            lambda segment=segment: client.interactions.create(
-                model=settings.tts_model,
+        interaction = call_with_model_fallback(
+            models,
+            lambda model, segment=segment: client.interactions.create(
+                model=model,
                 input=[{"type": "user_input", "content": _turn_content(segment)}],
                 response_format={"type": "audio"},
                 generation_config={
@@ -65,6 +73,7 @@ def synthesize_segments(
                 timeout=TTS_TIMEOUT_SECONDS,
             ),
             label=f"tts segment {index}",
+            on_model=use_from,
         )
         audio = getattr(interaction, "output_audio", None)
         data = getattr(audio, "data", None) if audio else None
