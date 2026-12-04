@@ -27,6 +27,21 @@ def is_daily_quota_exhausted(exc: BaseException) -> bool:
     return bool(_DAILY_QUOTA.search(str(exc)))
 
 
+_MODEL_UNAVAILABLE = re.compile(
+    r"no longer available|is not found for api version|model .*not found|not supported for", re.IGNORECASE
+)
+
+
+def is_model_unavailable(exc: BaseException) -> bool:
+    """The model itself cannot be used (retired, renamed, not offered to this key).
+    Retrying the same model is pointless, but another model may work."""
+    status = getattr(exc, "status_code", None)
+    text = str(exc)
+    if status == 404 or re.search(r"error code:\s*404", text, re.IGNORECASE):
+        return True
+    return bool(_MODEL_UNAVAILABLE.search(text))
+
+
 def is_transient(exc: BaseException) -> bool:
     """일시적인 서버/쿼터 오류인지 판단한다. 인증·요청 오류(4xx)와 하루 한도 소진은 재시도하지 않는다."""
     if is_daily_quota_exhausted(exc):
@@ -77,18 +92,27 @@ def call_with_model_fallback(
     on_model: Callable[[str], None] | None = None,
 ) -> T:
     """Try each model in order. Moves to the next one when a model stays overloaded
-    after retries or its daily quota is spent (quotas are per model). Any other error
-    is raised at once."""
+    after retries, its daily quota is spent (quotas are per model) or the model is not
+    available at all. Any other error is raised at once.
+
+    When every model failed and at least one of them was only overloaded, that
+    overload error is raised, so the caller can treat the run as "try later"."""
     if not models:
         raise ValueError("no models configured")
+    transient: Exception | None = None
     for index, model in enumerate(models):
         try:
             result = call_with_retry(
                 lambda: call(model), label=f"{label} [{model}]", attempts=attempts, sleep=sleep
             )
         except Exception as exc:
-            last = index == len(models) - 1
-            if last or not (is_transient(exc) or is_daily_quota_exhausted(exc)):
+            if not (is_transient(exc) or is_daily_quota_exhausted(exc) or is_model_unavailable(exc)):
+                raise
+            if is_transient(exc):
+                transient = exc
+            if index == len(models) - 1:
+                if transient is not None and transient is not exc:
+                    raise transient from exc
                 raise
             print(
                 f"[fallback] {label}: {model} unavailable ({type(exc).__name__}); "

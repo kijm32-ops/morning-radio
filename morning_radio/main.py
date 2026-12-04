@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -10,6 +12,7 @@ from dotenv import load_dotenv
 from .audio import combine_to_mp3, duration_seconds
 from .config import Settings
 from .director import build_episode_plan
+from .models import SourceDocument
 from .player import build_player_site
 from .retry import is_transient
 from .sources import collect_from_directory, collect_from_gmail
@@ -43,16 +46,44 @@ def main() -> int:
         return EXIT_TRY_LATER
 
 
+SOURCE_POLL_SECONDS = 120
+
+
+def collect_waiting_for_required(
+    collect: Callable[[], list[SourceDocument]],
+    settings: Settings,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> list[SourceDocument]:
+    """Collect sources, and while a required one (today's briefing mail) has not
+    arrived yet, check again every few minutes for up to SOURCE_WAIT_MINUTES."""
+    deadline = clock() + settings.source_wait_minutes * 60
+    while True:
+        sources = collect()
+        missing = [
+            item.source
+            for item in sources
+            if item.source in settings.required_sources and item.status == "failed"
+        ]
+        if not missing or clock() + SOURCE_POLL_SECONDS > deadline:
+            return sources
+        print(
+            f"[source] waiting for {', '.join(missing)}; checking again in {SOURCE_POLL_SECONDS}s",
+            file=sys.stderr,
+        )
+        sleep(SOURCE_POLL_SECONDS)
+
+
 def build() -> int:
     load_dotenv()
     args = parse_args()
     settings = Settings.from_env()
 
-    sources = (
-        collect_from_gmail(settings)
-        if args.source_mode == "gmail"
-        else collect_from_directory(args.source_dir)
-    )
+    if args.source_mode == "gmail":
+        sources = collect_waiting_for_required(lambda: collect_from_gmail(settings), settings)
+    else:
+        sources = collect_from_directory(args.source_dir)
     for item in sources:
         print(f"[source] {item.source}: {item.status}" + (f" - {item.text}" if item.status == "failed" else ""))
     ok_sources = [item for item in sources if item.status != "failed"]

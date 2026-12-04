@@ -15,6 +15,21 @@ def _int_env(name: str, default: int) -> int:
     return int(raw)
 
 
+# Tried after the models named in DIRECTOR_FALLBACK_MODELS / TTS_FALLBACK_MODELS,
+# so a stale variable (e.g. a retired model) cannot end the chain early.
+DEFAULT_DIRECTOR_FALLBACK_MODELS = (
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+)
+DEFAULT_TTS_FALLBACK_MODELS = (
+    "gemini-3.8-flash-lite-tts",
+    "gemini-3.1-flash-tts-preview",
+)
+
+
 @dataclass(frozen=True)
 class Settings:
     gemini_api_key: str
@@ -24,6 +39,8 @@ class Settings:
     morning_subject: str
     ptis_subject: str
     source_max_age_hours: int
+    source_wait_minutes: int
+    required_sources: tuple[str, ...]
     director_model: str
     tts_model: str
     director_fallback_models: tuple[str, ...]
@@ -47,6 +64,8 @@ class Settings:
             morning_subject=os.getenv("MORNING_SUBJECT", "모닝 브리핑").strip(),
             ptis_subject=os.getenv("PTIS_SUBJECT", "[PTIS]").strip(),
             source_max_age_hours=_int_env("SOURCE_MAX_AGE_HOURS", 36),
+            source_wait_minutes=_int_env("SOURCE_WAIT_MINUTES", 0),
+            required_sources=_list_env("REQUIRED_SOURCES") or ("world", "morning"),
             director_model=os.getenv("DIRECTOR_MODEL", "gemini-3.8-flash").strip(),
             tts_model=os.getenv("TTS_MODEL", "gemini-3.8-flash-tts").strip(),
             director_fallback_models=_list_env("DIRECTOR_FALLBACK_MODELS"),
@@ -66,11 +85,13 @@ class Settings:
 
     @property
     def director_models(self) -> list[str]:
-        return _unique([self.director_model, *self.director_fallback_models])
+        return _unique(
+            [self.director_model, *self.director_fallback_models, *DEFAULT_DIRECTOR_FALLBACK_MODELS]
+        )
 
     @property
     def tts_models(self) -> list[str]:
-        return _unique([self.tts_model, *self.tts_fallback_models])
+        return _unique([self.tts_model, *self.tts_fallback_models, *DEFAULT_TTS_FALLBACK_MODELS])
 
 
 def _unique(models: list[str]) -> list[str]:

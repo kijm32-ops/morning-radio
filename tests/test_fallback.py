@@ -1,6 +1,10 @@
 import pytest
 
-from morning_radio.config import Settings
+from morning_radio.config import (
+    DEFAULT_DIRECTOR_FALLBACK_MODELS,
+    DEFAULT_TTS_FALLBACK_MODELS,
+    Settings,
+)
 from morning_radio.retry import call_with_model_fallback
 
 
@@ -64,8 +68,11 @@ def test_settings_model_lists(monkeypatch):
     monkeypatch.setenv("DIRECTOR_FALLBACK_MODELS", " x, main ,y,, ")
     monkeypatch.delenv("TTS_FALLBACK_MODELS", raising=False)
     settings = Settings.from_env()
-    assert settings.director_models == ["main", "x", "y"]
-    assert settings.tts_models == [settings.tts_model]
+    assert settings.director_models[:3] == ["main", "x", "y"]
+    assert settings.director_models[3:] == [
+        m for m in DEFAULT_DIRECTOR_FALLBACK_MODELS if m not in ("main", "x", "y")
+    ]
+    assert settings.tts_models == [settings.tts_model, *DEFAULT_TTS_FALLBACK_MODELS]
 
 
 def test_thinking_level_only_for_main_model(monkeypatch):
@@ -76,3 +83,30 @@ def test_thinking_level_only_for_main_model(monkeypatch):
     settings = Settings.from_env()
     assert _generation_config(settings, "main") == {"thinking_level": "medium"}
     assert _generation_config(settings, "lite") == {}
+
+
+def test_retired_model_is_skipped():
+    calls = []
+
+    def call(model):
+        calls.append(model)
+        if model == "old":
+            raise _Err(404, "This model models/old is no longer available to new users.")
+        return f"ok:{model}"
+
+    assert call_with_model_fallback(["old", "new"], call, label="t", sleep=_no_sleep) == "ok:new"
+    assert calls == ["old", "new"]
+
+
+def test_overload_is_reported_when_last_model_is_retired():
+    """Run 47233960467: three models overloaded, then a retired model. The run must
+    end as "overloaded" (try later), not as a hard failure."""
+
+    def call(model):
+        if model == "old":
+            raise _Err(404, "no longer available")
+        raise _Err(503, "high demand")
+
+    with pytest.raises(_Err) as info:
+        call_with_model_fallback(["a", "b", "old"], call, label="t", attempts=1, sleep=_no_sleep)
+    assert info.value.status_code == 503

@@ -10,7 +10,8 @@ from .retry import call_with_model_fallback
 
 KST = ZoneInfo("Asia/Seoul")
 # 응답이 없는 호출이 Actions 작업을 무한정 붙잡지 않도록 요청마다 제한한다.
-DIRECTOR_TIMEOUT_SECONDS = 600.0
+# 600초로 두면 응답 없는 호출 하나가 10분을 잡아먹어 아침 마감 시각을 넘긴다.
+DIRECTOR_TIMEOUT_SECONDS = 300.0
 
 
 DIRECTOR_RULES = """
