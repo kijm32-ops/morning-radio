@@ -9,9 +9,11 @@ on:
         options: [gmail]
         default: gmail
   schedule:
-    # 22:45 UTC = 07:45 KST, after Morning (~07:10) and World (~07:27) briefings
-    # arrive. GitHub may start scheduled runs some minutes late.
-    - cron: '45 22 * * *'
+    # 21:37 UTC = 06:37 KST, so the Kakao message arrives by about 07:20 KST.
+    # Needs the Morning and World briefings moved to about 06:00 KST. GitHub may
+    # start scheduled runs late; the build also waits up to 20 minutes for the
+    # day's briefing mails (SOURCE_WAIT_MINUTES).
+    - cron: '37 21 * * *'
 
 concurrency:
   group: morning-radio
@@ -51,16 +53,19 @@ jobs:
           TTS_FALLBACK_MODELS: ${{ vars.TTS_FALLBACK_MODELS }}
           DIRECTOR_THINKING_LEVEL: ${{ vars.DIRECTOR_THINKING_LEVEL || 'high' }}
           SOURCE_MODE: ${{ inputs.source_mode || 'gmail' }}
-        # Exit code 75 means Gemini was still overloaded after in-process retries.
-        # Wait and rebuild from scratch, up to three runs in all.
+          # Only this morning's mails: yesterday's briefing must not be read again.
+          SOURCE_MAX_AGE_HOURS: '12'
+          SOURCE_WAIT_MINUTES: ${{ github.event_name == 'schedule' && '20' || '0' }}
+        # Exit code 75 means Gemini was still overloaded after in-process retries
+        # and model fallback. Wait and rebuild from scratch, up to three runs in all.
         run: |
           for run in 1 2 3; do
             code=0
             python -m morning_radio.main --source-mode "$SOURCE_MODE" || code=$?
             if [ "$code" -ne 75 ]; then exit "$code"; fi
             if [ "$run" -lt 3 ]; then
-              echo "::warning::Gemini overloaded (run $run/3); trying again in 15 minutes."
-              sleep 900
+              echo "::warning::Gemini overloaded (run $run/3); trying again in 5 minutes."
+              sleep 300
             fi
           done
           echo "::error::Gemini stayed overloaded after 3 runs."
