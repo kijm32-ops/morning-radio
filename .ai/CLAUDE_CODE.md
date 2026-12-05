@@ -3,6 +3,8 @@
 
 Claude Code 세션은 `ROLE: CODEX`이며 계열은 Claude다. 프로필 계산에는 `HARNESS_PROVIDER=claude`를 사용한다.
 
+`Claude Code`는 제품/도구 이름이고 `CODEX`는 `.ai/ROLE_POLICY.md`가 정의하는 실행 범위(역할) 이름이다. 둘은 같은 개념이 아니다. 로컬 파일을 직접 읽고 수정하며 명령을 실행하는 범위가 `CODEX` 역할과 일치하므로 새 역할명을 만들지 않는다. `SESSION_STATE.md`에는 실행자(`EXECUTOR`, 선택), 역할(`ROLE`), 모델(`MODEL`)을 각각 구분해 기록한다.
+
 이 파일은 `CLAUDE.md`를 통해 세션 시작 시 자동으로 읽힌다. 사용자가 하네스를 언급하지 않아도 `AGENTS.md`의 자동 부트스트랩을 따라, 첫 파일 수정이나 명령 실행 전에 `SESSION_STATE.md`의 프로필을 확정하고 `gate`를 실행한다.
 
 Chat, Cowork, Claude Code는 **하나의 주간 사용 한도를 공유**한다. 모든 단계에서 사용량을 절약하되, 필요한 사고와 검증은 생략하지 않는다.
@@ -67,7 +69,22 @@ HARNESS_PROVIDER=claude ./ai profile . CODEX <C> <A> <R> <S> <W> <PHASE>
 ## Usage economy
 
 - 확인이 필요한 질문은 한 번에 묶어서 한다.
-- 웹 검색, 리서치, 커넥터는 결론을 바꿀 정보가 필요할 때만 쓴다.
+- 웹 검색, 리서치, 커넥터는 결론을 바꿀 정보가 필요할 때만 쓴다. 단, 검색이 대상을 찾지 못했을 때의 재시도 절차(`AGENTS.md` 기본 원칙)는 이 절약 규칙으로 줄이지 않는다. 틀린 "없다" 결론은 사용자 왕복을 늘려 더 비싸다.
+- `.claude/hooks/web_search_guard.py` 훅이 웹 검색 결과에 "찾지 못함" 류 문구가 있을 때만 재시도를 지시한다. 검색이 성공하면 아무것도 출력하지 않으므로 추가 비용이 없다. 훅 지시를 받으면 그 절차를 따르고, extended 검색까지 실패했다고 나오면 더 검색하지 않고 보고한다.
+- `.claude/hooks/skill_candidate_hint.py` 훅은 도구 실패 뒤 복구나 사용자 교정이 있었던 작업이 끝날 때만, 세션당 한 번 스킬 후보 확인을 안내한다. 안내를 받으면 `skill-curator` 스킬의 Learning Gate만 짧게 확인하고, 다시 쓸 만한 검증된 절차가 아니면 아무것도 하지 않고 끝낸다. 스킬 초안과 설치는 사용자가 요청하거나 승인할 때만 한다.
 - 이미 통과한 검증은 상태가 바뀌기 전까지 반복하지 않는다.
 - 어려운 단계가 끝나면 더 저렴한 모델로 낮춘다.
 - 대화가 길어지거나 컨텍스트가 무거워지면 `SESSION_STATE.md`를 갱신한 뒤 새 세션으로 handoff 한다. 시점은 에이전트가 판단한다.
+
+## Git: 얕게 복제한 저장소
+
+`git clone --depth 1`은 기본 브랜치만 가져온다. 이 저장소에서 작업 브랜치를 push해도 로컬에 `origin/<브랜치>` 추적 기록이 생기지 않고, 세션 종료 훅은 그 기록으로 push 여부를 판단한다. 그래서 push가 끝났는데도 "push 안 된 커밋이 있다"는 알림이 나온다.
+
+새로 복제한 저장소에서 작업 브랜치를 처음 push한 직후 한 번 실행한다. push 결과는 바꾸지 않고 로컬 기록만 만든다.
+
+```bash
+git remote set-branches --add origin <브랜치>
+git fetch --depth=1 origin <브랜치>
+```
+
+`git status -sb`에 `...origin/<브랜치>`가 보이면 된다. 그래도 알림이 나오면 `git ls-remote origin <브랜치>`의 SHA가 로컬 `HEAD`와 같은지 먼저 본다. 같으면 push는 끝난 것이다.
