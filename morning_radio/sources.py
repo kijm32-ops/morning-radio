@@ -178,8 +178,13 @@ def _latest_subject_message(
     headers: list[_Header],
     subject_fragment: str,
     max_age_hours: int,
+    *,
+    today_only: bool = False,
 ) -> GmailHit:
-    cutoff = datetime.now(KST) - timedelta(hours=max_age_hours)
+    now = datetime.now(KST)
+    cutoff = now - timedelta(hours=max_age_hours)
+    if today_only:
+        cutoff = max(cutoff, now.replace(hour=0, minute=0, second=0, microsecond=0))
     fragment = subject_fragment.lower()
 
     for header in headers:
@@ -234,7 +239,10 @@ def collect_from_gmail(settings: Settings) -> list[SourceDocument]:
         docs: list[SourceDocument] = []
         for source, subject, title in specs:
             try:
-                hit = _latest_subject_message(client, headers, subject, settings.source_max_age_hours)
+                hit = _latest_subject_message(
+                    client, headers, subject, settings.source_max_age_hours,
+                    today_only=settings.source_today_only,
+                )
                 text = _extract_report_text(hit)
                 docs.append(
                     SourceDocument(

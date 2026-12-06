@@ -8,12 +8,16 @@ on:
         type: choice
         options: [gmail]
         default: gmail
+      morning_deadline:
+        description: Run as the daily morning edition
+        type: boolean
+        default: false
   schedule:
-    # 21:37 UTC = 06:37 KST, so the Kakao message arrives by about 07:20 KST.
-    # Needs the Morning and World briefings moved to about 06:00 KST. GitHub may
-    # start scheduled runs late; the build also waits up to 20 minutes for the
-    # day's briefing mails (SOURCE_WAIT_MINUTES).
+    # 06:37 KST. Also serves as a backup for an independent trigger.
     - cron: '37 21 * * *'
+
+env:
+  MORNING_EDITION: ${{ github.event_name == 'schedule' || inputs.morning_deadline }}
 
 concurrency:
   group: morning-radio
@@ -28,21 +32,49 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      edition: ${{ steps.episode.outputs.edition }}
     steps:
+      - name: Check whether today was already delivered
+        id: daily
+        if: env.MORNING_EDITION == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TZ: Asia/Seoul
+        run: |
+          midnight_epoch=$(date -d 'today 00:00' +%s)
+          midnight=$(date -u -d "@$midnight_epoch" +%Y-%m-%dT%H:%M:%SZ)
+          recent=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/build-radio.yml/runs" \
+            -f branch="$GITHUB_REF_NAME" -f status=success -f created=">=$midnight" -F per_page=1 \
+            --jq '.total_count')
+          if (( recent > 0 )); then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Today's episode was already delivered." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v4
+        if: steps.daily.outputs.skip != 'true'
       - uses: actions/setup-python@v5
+        if: steps.daily.outputs.skip != 'true'
         with:
           python-version: '3.12'
           cache: pip
       - name: Install Python dependencies
+        if: steps.daily.outputs.skip != 'true'
         run: pip install -r requirements.txt
       - name: Install ffmpeg
+        if: steps.daily.outputs.skip != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Ensure ffmpeg exists
+        if: steps.daily.outputs.skip != 'true'
         run: ffmpeg -version >/dev/null && ffprobe -version >/dev/null
       - name: Build episode
+        id: episode
+        if: steps.daily.outputs.skip != 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
@@ -55,14 +87,42 @@ jobs:
           SOURCE_MODE: ${{ inputs.source_mode || 'gmail' }}
           # Only this morning's mails: yesterday's briefing must not be read again.
           SOURCE_MAX_AGE_HOURS: '12'
-          SOURCE_WAIT_MINUTES: ${{ github.event_name == 'schedule' && '20' || '0' }}
         # Exit code 75 means Gemini was still overloaded after in-process retries
         # and model fallback. Wait and rebuild from scratch, up to three runs in all.
         run: |
+          if [[ "$MORNING_EDITION" == true ]]; then
+            export TZ=Asia/Seoul SOURCE_TODAY_ONLY=1
+            now=$(date +%s)
+            wait=$(( ($(date -d '06:55' +%s) - now) / 60 ))
+            export SOURCE_WAIT_MINUTES=$(( wait > 0 ? (wait < 20 ? wait : 20) : 0 ))
+            seconds=$(( $(date -d '07:05' +%s) - now ))
+            if (( seconds <= 0 )); then
+              seconds=720
+              echo "::warning::The morning build started after 07:05 KST."
+            fi
+            code=0
+            timeout --kill-after=5s "${seconds}s" python -m morning_radio.main \
+              --source-mode "$SOURCE_MODE" --text-fallback-dir output/text-edition || code=$?
+            if (( code == 0 )); then
+              echo "edition=audio" >> "$GITHUB_OUTPUT"
+            elif [[ -s output/text-edition/index.html ]]; then
+              mv output/text-edition published-text
+              echo "edition=text" >> "$GITHUB_OUTPUT"
+              echo "::warning::Audio generation exited with $code. Publishing the finished script."
+              echo "The audio deadline was missed. The text edition was published instead." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::No finished script or audio is available (exit $code)."
+              exit "$code"
+            fi
+            exit 0
+          fi
           for run in 1 2 3; do
             code=0
             python -m morning_radio.main --source-mode "$SOURCE_MODE" || code=$?
-            if [ "$code" -ne 75 ]; then exit "$code"; fi
+            if [ "$code" -ne 75 ]; then
+              if [ "$code" -eq 0 ]; then echo "edition=audio" >> "$GITHUB_OUTPUT"; fi
+              exit "$code"
+            fi
             if [ "$run" -lt 3 ]; then
               echo "::warning::Gemini overloaded (run $run/3); trying again in 5 minutes."
               sleep 300
@@ -71,22 +131,25 @@ jobs:
           echo "::error::Gemini stayed overloaded after 3 runs."
           exit 1
       - name: Upload diagnostic artifact
-        if: always()
+        if: always() && steps.daily.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: morning-radio-${{ github.run_id }}
           path: |
             output/
             public/
+            published-text/
           if-no-files-found: warn
           retention-days: 7
       - name: Upload Pages artifact
+        if: steps.episode.outputs.edition != ''
         uses: actions/upload-pages-artifact@v3
         with:
-          path: public
+          path: ${{ steps.episode.outputs.edition == 'text' && 'published-text' || 'public' }}
 
   deploy:
     needs: build
+    if: needs.build.outputs.edition != ''
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -99,7 +162,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   notify:
-    needs: deploy
+    needs: [build, deploy]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -113,15 +176,18 @@ jobs:
       - name: Download build artifact
         uses: actions/download-artifact@v4
         with:
-          pattern: morning-radio-*
-          merge-multiple: true
+          name: morning-radio-${{ github.run_id }}
       - name: Send Kakao ready message
         env:
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
           KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
           KAKAO_TOKEN_ENCRYPTION_KEY: ${{ secrets.KAKAO_TOKEN_ENCRYPTION_KEY }}
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
-        run: python -m morning_radio.notify --plan output/episode-plan.json --url "$PAGE_URL"
+          EDITION: ${{ needs.build.outputs.edition }}
+        run: |
+          args=()
+          if [[ "$EDITION" == text ]]; then args+=(--text-edition); fi
+          python -m morning_radio.notify --plan output/episode-plan.json --url "$PAGE_URL" "${args[@]}"
       # Runs even when the message step failed: Kakao may already have issued a
       # new refresh token, and losing it means setting Kakao up again by hand.
       - name: Persist rotated Kakao refresh token

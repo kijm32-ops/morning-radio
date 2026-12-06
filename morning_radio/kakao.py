@@ -49,6 +49,8 @@ def send_ready_message(
     settings: Settings,
     plan: EpisodePlan,
     player_url: str | None = None,
+    *,
+    text_edition: bool = False,
 ) -> None:
     url = (player_url or settings.player_base_url).strip()
     if not url:
@@ -59,11 +61,17 @@ def send_ready_message(
         f"{plan.teaser}\n"
         f"약 {plan.target_minutes}분 · 오늘의 핵심 이야기 {len(plan.segments)}개"
     )
+    heading = "🎙️ 오늘 아침 AI RADIO가 준비됐습니다."
+    button = "▶ 출근길에 듣기"
+    if text_edition:
+        heading = "오늘 MORNING RADIO 대본이 준비됐습니다. 오디오 생성이 지연됐습니다."
+        description = plan.teaser
+        button = "오늘 대본 읽기"
     template = {
         "object_type": "text",
-        "text": f"🎙️ 오늘 아침 AI RADIO가 준비됐습니다.\n\n{plan.title}\n{description}",
+        "text": f"{heading}\n\n{plan.title}\n{description}",
         "link": {"web_url": url, "mobile_web_url": url},
-        "button_title": "▶ 출근길에 듣기",
+        "button_title": button,
     }
     response = requests.post(
         "https://kapi.kakao.com/v2/api/talk/memo/default/send",

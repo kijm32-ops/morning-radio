@@ -90,3 +90,30 @@ li {{ margin:10px 0; line-height:1.55; color:#dbe4f0; }}
     index_path = public_dir / "index.html"
     index_path.write_text(page, encoding="utf-8")
     return index_path
+
+
+def build_text_edition(plan: EpisodePlan, public_dir: Path) -> None:
+    sections = []
+    for segment in plan.segments:
+        turns = "".join(f"<p>{html.escape(turn.text)}</p>" for turn in segment.turns)
+        sections.append(f"<section><h2>{html.escape(segment.title)}</h2>{turns}</section>")
+
+    public_dir.mkdir(parents=True, exist_ok=True)
+    page = f"""<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{html.escape(plan.title)} · MORNING RADIO</title>
+<body style="max-width:46rem;margin:2rem auto;padding:0 1rem;font:1rem/1.7 system-ui">
+<main>
+<p>MORNING RADIO · {html.escape(plan.date)}</p>
+<h1>{html.escape(plan.title)}</h1>
+<p>오늘은 오디오 생성이 지연되어 대본을 먼저 제공합니다.</p>
+<p>{html.escape(plan.teaser)}</p>
+{"".join(sections)}
+</main>
+</body>
+</html>"""
+    pending = public_dir / "index.tmp"
+    pending.write_text(page, encoding="utf-8")
+    pending.replace(public_dir / "index.html")
