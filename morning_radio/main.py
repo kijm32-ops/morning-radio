@@ -13,7 +13,7 @@ from .audio import combine_to_mp3, duration_seconds
 from .config import Settings
 from .director import build_episode_plan
 from .models import SourceDocument
-from .player import build_player_site
+from .player import build_player_site, build_text_edition
 from .retry import is_transient
 from .sources import collect_from_directory, collect_from_gmail
 from .tts import synthesize_segments
@@ -25,6 +25,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--source-dir", type=Path, default=Path("data/inbox"))
     parser.add_argument("--work-dir", type=Path, default=Path("output"))
     parser.add_argument("--public-dir", type=Path, default=Path("public"))
+    parser.add_argument("--text-fallback-dir", type=Path)
     parser.add_argument("--plan-only", action="store_true")
     return parser.parse_args()
 
@@ -98,6 +99,9 @@ def build() -> int:
     if args.plan_only:
         print(plan_path)
         return 0
+
+    if args.text_fallback_dir:
+        build_text_edition(plan, args.text_fallback_dir)
 
     segment_paths = synthesize_segments(settings, plan, args.work_dir / "segments")
     mp3_path = combine_to_mp3(segment_paths, args.work_dir / "morning-radio.mp3")

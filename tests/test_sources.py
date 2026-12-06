@@ -105,3 +105,21 @@ def test_malformed_date_does_not_stop_collection():
     assert len(headers) == 2
     hit = _latest_subject_message(client, headers, "WORLD BRIEFING", 24)
     assert hit.subject == "WORLD BRIEFING 정상"
+
+
+def test_today_only_rejects_yesterdays_eligible_mail(monkeypatch):
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 7, 6, 40, tzinfo=KST).astimezone(tz)
+
+    monkeypatch.setattr("morning_radio.sources.datetime", FixedDateTime)
+    message = EmailMessage()
+    message["Subject"] = "[PTIS] 전날 리포트"
+    message["Date"] = format_datetime(datetime(2026, 12, 6, 23, 50, tzinfo=KST))
+    message.set_content("report")
+    client = FakeImap([message.as_bytes()])
+    headers = _recent_headers(client)
+    assert _latest_subject_message(client, headers, "[PTIS]", 12).subject == message["Subject"]
+    with pytest.raises(SourceError):
+        _latest_subject_message(client, headers, "[PTIS]", 12, today_only=True)

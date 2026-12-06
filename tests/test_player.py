@@ -33,3 +33,24 @@ def test_build_player_site(tmp_path: Path, monkeypatch):
     assert "오늘의 테스트" in content
     assert "audio/today.mp3" in content
     assert (tmp_path / "public" / "episode.json").exists()
+
+
+def test_text_edition_publishes_escaped_script_without_audio(tmp_path):
+    turns = [
+        PodcastTurn(speaker="A", kind="fact", text="<script>alert(1)</script>"),
+        PodcastTurn(speaker="B", kind="analysis", text="오늘의 맥락"),
+    ]
+    plan = EpisodePlan(
+        date="2026-12-07",
+        title="오늘 아침",
+        teaser="요약",
+        target_minutes=18,
+        segments=[PodcastSegment(title=f"섹션 {i}", turns=turns) for i in range(3)],
+    )
+    player.build_text_edition(plan, tmp_path)
+    page = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "2026-12-07" in page
+    assert "오늘의 맥락" in page
+    assert "&lt;script&gt;" in page
+    assert "<audio" not in page
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["index.html"]

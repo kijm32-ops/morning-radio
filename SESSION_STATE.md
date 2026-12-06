@@ -1,46 +1,36 @@
 # Session State
 
-Updated: 2026-12-04
+Updated: 2026-12-06
 
 ## Execution profile
 
-ENVIRONMENT: UNKNOWN
+ENVIRONMENT: MACBOOK
 ROLE: CODEX
 PHASE: EXECUTE
-MODEL: claude-opus-5-5
+MODEL: GPT-6
 REASONING: N/A
-EXPECTED_USAGE: LOW
+EXPECTED_USAGE: HIGH
 FAST_MODE: OFF
 PROFILE_STATUS: READY
 PROFILE_FALLBACK: ENVIRONMENT_LIMIT
-COMPLEXITY: 1
-AMBIGUITY: 1
-RISK: 1
-SCOPE: 1
-WORKLOAD: 1
+COMPLEXITY: 3
+AMBIGUITY: 2
+RISK: 3
+SCOPE: 3
+WORKLOAD: 3
 ESCALATION_COUNT: 0
 
 ## Current goal
 
-매일 07:20 KST까지 카카오로 라디오를 받는다. 첫 end-to-end 성공(플레이어·오디오·카카오 버튼)을 확인한다.
+매일 07:20 KST까지 당일 오디오·카카오 링크를 확인한다.
 
-## Current source state
+## Checkpoint (2026-12-06)
 
-- `main`(`6cc56af`, 2026-11-11): v0.1 파이프라인, 카카오 토큰 회전 저장, Gemini 재시도·타임아웃·하루 한도 비재시도, Gmail 전체 검색.
-- Secrets 6종, `data/kakao_auth.json`(암호화), GitHub Pages(workflow 방식) 모두 설정됨.
-- `feat/daily-schedule` 브랜치: 매일 22:45 UTC 예약 실행, 예약 실행 시 `source_mode` 기본값 `gmail`, 동시 실행 방지, Gemini 과부하 시 종료 코드 75 → 15분 뒤 재실행(최대 3번), 작업 제한 90분.
-
-## Current source state (2026-12-04)
-
-- `main`(`93bb2e3`): 모델 폴백(`feat/model-fallback`) 병합됨. 저장소 변수 `DIRECTOR_FALLBACK_MODELS=gemini-3.7-flash,gemini-3.5-flash,gemini-2.5-flash`, `TTS_FALLBACK_MODELS=gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview`(실행 로그로 확인).
-- `claude/radio-0720` 브랜치(미병합): 단종 모델(404)은 건너뛰고 다음 모델로, 코드 기본 폴백 목록을 변수 뒤에 덧붙임, 마지막이 404여도 앞선 과부하를 보고해 종료 코드 75 유지, Director 타임아웃 600→300초, 예약 06:37 KST(21:37 UTC), 예약 실행은 world·morning 메일을 최대 20분 기다림, `SOURCE_MAX_AGE_HOURS=12`, 재실행 간격 15→5분.
-
-## Pending
-
-- `claude/radio-0720` 병합.
-- Morning·World 브리핑 trigger를 06:00 KST 부근으로 이동(Apps Script 편집기에서 사용자가 수행).
-- 첫 성공 실행에서 Pages 플레이어, 실제 오디오, 카카오 버튼 확인. 아직 한 번도 끝까지 성공하지 못했다.
-- 계속 503이면 Gemini 유료 등급 또는 Director를 다른 제공자로 분리 검토.
+- 기준: 운영 main `025486e`. 12/5·12/6 예약 실행은 5시간 이상 늦게 시작했다.
+- Apps Script 개인용 모닝·월드의 일일 트리거를 05:00~06:00 KST로 변경하고 저장값을 재확인했다. 가입자용 WorldbriefingEnroll 트리거는 변경 대상에서 제외했다.
+- 오전판은 당일 자료만 조회하고 06:55에 자료 대기를 마감한다. 07:05까지 오디오를 완성하지 못하면 이미 생성한 대본을 게시할 수 있다. 외부 Apps Script 트리거 코드와 중복 검사도 추가했다.
+- 검증: Python 35개, 스케줄러 모의 검사 3개, 컴파일, actionlint 통과. 실제 예약 결과와 새 대본 게시 분기는 운영 재생 확인 대기.
+- 다음 시작점: 새 Apps Script에 저장소 전용 토큰을 연결하고, 다음 아침의 메일 도착·Actions 시작·Pages·카카오·오디오 재생을 확인한다.
 
 ## Known risks
 

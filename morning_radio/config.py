@@ -53,6 +53,7 @@ class Settings:
     kakao_client_secret: str
     kakao_token_encryption_key: str
     player_base_url: str
+    source_today_only: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -64,6 +65,7 @@ class Settings:
             morning_subject=os.getenv("MORNING_SUBJECT", "모닝 브리핑").strip(),
             ptis_subject=os.getenv("PTIS_SUBJECT", "[PTIS]").strip(),
             source_max_age_hours=_int_env("SOURCE_MAX_AGE_HOURS", 36),
+            source_today_only=os.getenv("SOURCE_TODAY_ONLY") == "1",
             source_wait_minutes=_int_env("SOURCE_WAIT_MINUTES", 0),
             required_sources=_list_env("REQUIRED_SOURCES") or ("world", "morning"),
             director_model=os.getenv("DIRECTOR_MODEL", "gemini-3.8-flash").strip(),
