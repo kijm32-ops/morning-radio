@@ -64,11 +64,35 @@ jobs:
       - name: Install Python dependencies
         if: steps.daily.outputs.skip != 'true'
         run: pip install -r requirements.txt
+      # Downloading ffmpeg's packages once took 22 minutes (Ubuntu mirror at
+      # 49 kB/s, run 47925470034) and the morning build missed its 07:05 deadline.
+      # Keep the .deb files in the Actions cache; apt then only fetches the index
+      # and any package the runner image moved past.
+      - name: Restore ffmpeg packages
+        id: apt-cache
+        if: steps.daily.outputs.skip != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/apt-cache
+          key: apt-ffmpeg-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: apt-ffmpeg-${{ runner.os }}-
       - name: Install ffmpeg
+        id: install-ffmpeg
         if: steps.daily.outputs.skip != 'true'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          mkdir -p ~/apt-cache/partial
+          sudo timeout 600 apt-get update
+          sudo timeout 900 apt-get install -y --no-install-recommends \
+            -o Dir::Cache::archives="$HOME/apt-cache" ffmpeg
+          sudo chown -R "$USER" ~/apt-cache
+          rm -rf ~/apt-cache/partial ~/apt-cache/lock
+      # Saved even if the build fails later, so the next morning starts warm.
+      - name: Save ffmpeg packages
+        if: always() && steps.install-ffmpeg.outcome == 'success' && steps.apt-cache.outputs.cache-matched-key == ''
+        uses: actions/cache/save@v4
+        with:
+          path: ~/apt-cache
+          key: apt-ffmpeg-${{ runner.os }}-${{ github.run_id }}
       - name: Ensure ffmpeg exists
         if: steps.daily.outputs.skip != 'true'
         run: ffmpeg -version >/dev/null && ffprobe -version >/dev/null
