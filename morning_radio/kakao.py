@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import sys
+import time
+from collections.abc import Callable
 
 import requests
 
@@ -11,6 +14,32 @@ from .models import EpisodePlan
 
 class KakaoError(RuntimeError):
     pass
+
+
+# Run 47738309195: the token request to kauth.kakao.com hit a connect timeout and
+# the whole delivery failed. A connection that never opened did not reach Kakao,
+# so sending it again is safe; errors after the request was sent are not retried.
+CONNECT_RETRY_DELAYS = (5.0, 15.0, 30.0)
+
+
+def _post(
+    url: str,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    **kwargs,
+) -> requests.Response:
+    for attempt, delay in enumerate((*CONNECT_RETRY_DELAYS, None), start=1):
+        try:
+            return requests.post(url, **kwargs)
+        except requests.exceptions.ConnectionError as exc:
+            if delay is None or isinstance(exc, requests.exceptions.ReadTimeout):
+                raise
+            print(
+                f"[kakao] {url}: {type(exc).__name__} (attempt {attempt}); retrying in {delay:.0f}s",
+                file=sys.stderr,
+            )
+            sleep(delay)
+    raise AssertionError("unreachable")
 
 
 def _access_token(settings: Settings) -> str:
@@ -29,7 +58,7 @@ def _access_token(settings: Settings) -> str:
     if settings.kakao_client_secret:
         data["client_secret"] = settings.kakao_client_secret
 
-    response = requests.post("https://kauth.kakao.com/oauth/token", data=data, timeout=20)
+    response = _post("https://kauth.kakao.com/oauth/token", data=data, timeout=20)
     response.raise_for_status()
     payload = response.json()
     token = payload.get("access_token")
@@ -73,7 +102,7 @@ def send_ready_message(
         "link": {"web_url": url, "mobile_web_url": url},
         "button_title": button,
     }
-    response = requests.post(
+    response = _post(
         "https://kapi.kakao.com/v2/api/talk/memo/default/send",
         headers={"Authorization": f"Bearer {token}"},
         data={"template_object": json.dumps(template, ensure_ascii=False)},
