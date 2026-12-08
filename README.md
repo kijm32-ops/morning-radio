@@ -95,6 +95,7 @@ Gemini가 재시도 후에도 과부하(503 등)면 프로그램이 종료 코�
 ### 오전 7시 20분 운영 확인
 
 - 한국 시간 06:37 GitHub 예약을 유지합니다. `scheduler/`의 별도 Google Apps Script 프로젝트는 06:40~06:55에 워크플로를 확인하고, 오늘의 실행이 진행 중이거나 완료되지 않았다면 `morning_deadline` 입력으로 시작합니다.
-- 스크립트 속성 `GITHUB_ACTIONS_TOKEN`에는 이 저장소의 Actions 읽기·쓰기 권한만 있는 GitHub 토큰을 등록합니다. 편집기에서 `checkRadioDispatchConnection`으로 연결을 확인하고 `installRadioDispatch`를 한 번 실행합니다. 토큰은 저장소에 추가하지 않습니다.
+- 같은 스케줄러가 04:00~04:30에 PTIS(`kijm32-ops/flight-bot`의 `schedule.yml`)를 `daily_once` 입력으로 시작해, 라디오가 당일 PTIS를 읽을 수 있게 합니다. flight-bot은 오늘 이미 성공했으면 늦게 온 GitHub 예약 실행을 건너뜁니다. 당일 PTIS가 없으면 라디오는 36시간 안의 전날 PTIS를 씁니다.
+- 스크립트 속성 `GITHUB_ACTIONS_TOKEN`에는 이 저장소와 `flight-bot`의 Actions 읽기·쓰기 권한만 있는 GitHub 토큰을 등록합니다. 편집기에서 `checkRadioDispatchConnection`으로 연결을 확인하고 `installRadioDispatch`를 한 번 실행합니다. 토큰은 저장소에 추가하지 않습니다.
 - 오전판은 오늘 KST 날짜의 메일만 수집하고, 06:55 이후에는 필수 메일을 추가로 기다리지 않습니다. 07:05 이전 시작분은 07:05까지 오디오 생성을 시도합니다. 오디오만 실패하고 대본이 완성됐다면 같은 플레이어 주소에 대본과 전용 카카오 링크를 게시합니다. 대본까지 실패하면 Actions에서 실패로 기록합니다.
 - 운영 확인은 브리핑 Gmail 도착, Actions 시작, Pages 게시, 카카오 링크, 휴대폰의 당일 오디오 재생을 순서대로 확인합니다. 대본 게시만 성공한 날은 07:20 오디오 목표에서 제외합니다.

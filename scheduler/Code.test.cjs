@@ -62,3 +62,26 @@ test('leaves failures retryable and records existing successful runs', () => {
   assert.equal(existing.calls.length, 1);
   assert.equal(existing.values.get('RADIO_DISPATCH_DATE'), '2026-12-07');
 });
+
+test('dispatches PTIS in its own window with daily_once', () => {
+  const { dispatch, calls, values } = setup('04:10', [], 204);
+  dispatch();
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /repos\/kijm32-ops\/flight-bot\/actions\/workflows\/schedule\.yml\/runs/);
+  assert.match(calls[1].url, /flight-bot\/actions\/workflows\/schedule\.yml\/dispatches$/);
+  assert.deepEqual(JSON.parse(calls[1].payload).inputs, { daily_once: 'true' });
+  assert.equal(values.get('PTIS_DISPATCH_DATE'), '2026-12-07');
+  assert.equal(values.has('RADIO_DISPATCH_DATE'), false);
+});
+
+test('a PTIS failure is reported but stays retryable', () => {
+  const failing = setup('04:20', [], 403);
+  assert.throws(failing.dispatch, /PTIS: .*flight-bot returned HTTP 403/);
+  assert.equal(failing.values.has('PTIS_DISPATCH_DATE'), false);
+});
+
+test('nothing runs between the windows', () => {
+  const idle = setup('05:30');
+  idle.dispatch();
+  assert.equal(idle.calls.length, 0);
+});
