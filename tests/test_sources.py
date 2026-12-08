@@ -123,3 +123,42 @@ def test_today_only_rejects_yesterdays_eligible_mail(monkeypatch):
     assert _latest_subject_message(client, headers, "[PTIS]", 12).subject == message["Subject"]
     with pytest.raises(SourceError):
         _latest_subject_message(client, headers, "[PTIS]", 12, today_only=True)
+
+
+def _morning_settings(monkeypatch):
+    from morning_radio.config import Settings
+
+    monkeypatch.setenv("SOURCE_MAX_AGE_HOURS", "12")
+    monkeypatch.setenv("SOURCE_TODAY_ONLY", "1")
+    monkeypatch.delenv("PTIS_MAX_AGE_HOURS", raising=False)
+    return Settings.from_env()
+
+
+def test_morning_edition_falls_back_to_yesterdays_ptis(monkeypatch):
+    from morning_radio.sources import _find_source_message
+
+    settings = _morning_settings(monkeypatch)
+    client = FakeImap([_message("[PTIS] 어제", 20), _message("WORLD BRIEFING 어제", 20)])
+    headers = _recent_headers(client)
+    assert _find_source_message(client, headers, "ptis", "[PTIS]", settings).subject == "[PTIS] 어제"
+    with pytest.raises(SourceError):
+        _find_source_message(client, headers, "world", "WORLD BRIEFING", settings)
+
+
+def test_todays_ptis_wins_over_yesterdays(monkeypatch):
+    from morning_radio.sources import _find_source_message
+
+    settings = _morning_settings(monkeypatch)
+    client = FakeImap([_message("[PTIS] 어제", 20), _message("[PTIS] 오늘", 1)])
+    headers = _recent_headers(client)
+    assert _find_source_message(client, headers, "ptis", "[PTIS]", settings).subject == "[PTIS] 오늘"
+
+
+def test_ptis_older_than_window_is_not_used(monkeypatch):
+    from morning_radio.sources import _find_source_message
+
+    settings = _morning_settings(monkeypatch)
+    client = FakeImap([_message("[PTIS] 그저께", 40)])
+    headers = _recent_headers(client)
+    with pytest.raises(SourceError):
+        _find_source_message(client, headers, "ptis", "[PTIS]", settings)

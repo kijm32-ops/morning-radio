@@ -206,6 +206,26 @@ def _latest_subject_message(
     )
 
 
+def _find_source_message(
+    client: imaplib.IMAP4_SSL,
+    headers: list[_Header],
+    source: str,
+    subject: str,
+    settings: Settings,
+) -> GmailHit:
+    """World/Morning: the run's normal window (today only for the morning edition).
+    PTIS: today's mail when it has arrived, otherwise yesterday's."""
+    if source == "ptis":
+        return _latest_subject_message(
+            client, headers, subject,
+            max(settings.source_max_age_hours, settings.ptis_max_age_hours),
+        )
+    return _latest_subject_message(
+        client, headers, subject, settings.source_max_age_hours,
+        today_only=settings.source_today_only,
+    )
+
+
 def _extract_report_text(hit: GmailHit) -> str:
     attachment_text = _pdf_attachment_text(hit.message)
     if attachment_text:
@@ -239,10 +259,7 @@ def collect_from_gmail(settings: Settings) -> list[SourceDocument]:
         docs: list[SourceDocument] = []
         for source, subject, title in specs:
             try:
-                hit = _latest_subject_message(
-                    client, headers, subject, settings.source_max_age_hours,
-                    today_only=settings.source_today_only,
-                )
+                hit = _find_source_message(client, headers, source, subject, settings)
                 text = _extract_report_text(hit)
                 docs.append(
                     SourceDocument(
