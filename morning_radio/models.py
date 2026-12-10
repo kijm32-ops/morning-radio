@@ -10,6 +10,8 @@ SourceName = Literal["world", "morning", "ptis"]
 SourceStatus = Literal["ok", "degraded", "failed"]
 TurnKind = Literal[
     "fact",
+    "question",
+    "reaction",
     "analysis",
     "hypothesis",
     "counterpoint",

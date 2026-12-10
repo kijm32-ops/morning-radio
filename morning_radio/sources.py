@@ -115,7 +115,9 @@ def _message_datetime(msg: Message) -> datetime:
 
 
 _LIST_RE = re.compile(rb'\((?P<flags>[^)]*)\)\s+(?:"[^"]*"|NIL)\s+(?P<name>.+)')
-_HEADER_SCAN_LIMIT = 300
+# Safety cap only. The search is bounded by date (SINCE), not by count: a fixed
+# "latest 300 mails" window lost the day's briefings on a busy mailbox.
+_HEADER_SCAN_LIMIT = 5000
 # 소스 브리핑이 실패했을 때 같은 제목 조각으로 오는 오류 알림 메일은 제외한다.
 _EXCLUDED_SUBJECT_MARKERS = ("오류",)
 
@@ -142,8 +144,21 @@ def _all_mail_folder(client: imaplib.IMAP4_SSL) -> str | None:
     return None
 
 
-def _recent_headers(client: imaplib.IMAP4_SSL, limit: int = _HEADER_SCAN_LIMIT) -> list[_Header]:
-    status, data = client.search(None, "ALL")
+_IMAP_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _imap_date(value: datetime) -> str:
+    return f"{value.day:02d}-{_IMAP_MONTHS[value.month - 1]}-{value.year}"
+
+
+def _recent_headers(
+    client: imaplib.IMAP4_SSL,
+    max_age_hours: int = 36,
+    limit: int = _HEADER_SCAN_LIMIT,
+) -> list[_Header]:
+    # SINCE compares whole dates in the server's time zone; one extra day covers it.
+    since = datetime.now(KST) - timedelta(hours=max_age_hours, days=1)
+    status, data = client.search(None, "SINCE", _imap_date(since))
     if status != "OK":
         raise SourceError("Gmail IMAP 검색에 실패했습니다.")
     ids = (data[0] or b"").split()[-limit:]
@@ -249,7 +264,9 @@ def collect_from_gmail(settings: Settings) -> list[SourceDocument]:
         client.login(settings.gmail_user, settings.gmail_app_password)
         # 브리핑 메일은 필터로 보관 처리되어 INBOX에 없을 수 있으므로 전체보관함을 검색한다.
         client.select(_all_mail_folder(client) or "INBOX", readonly=True)
-        headers = _recent_headers(client)
+        headers = _recent_headers(
+            client, max(settings.source_max_age_hours, settings.ptis_max_age_hours)
+        )
 
         specs = [
             ("world", settings.world_subject, "WORLD BRIEFING"),

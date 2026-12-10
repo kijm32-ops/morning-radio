@@ -39,7 +39,8 @@ class FakeImap:
     def list(self):
         return "OK", self.folders
 
-    def search(self, charset, criterion):
+    def search(self, charset, *criteria):
+        self.criteria = criteria
         return "OK", [b" ".join(str(i + 1).encode() for i in range(len(self.messages)))]
 
     def fetch(self, message_set, parts):
@@ -162,3 +163,14 @@ def test_ptis_older_than_window_is_not_used(monkeypatch):
     headers = _recent_headers(client)
     with pytest.raises(SourceError):
         _find_source_message(client, headers, "ptis", "[PTIS]", settings)
+
+
+def test_header_search_is_bounded_by_date_not_count():
+    from morning_radio.sources import _imap_date
+
+    client = FakeImap([_message("WORLD BRIEFING", 1)])
+    _recent_headers(client, 36)
+    assert client.criteria[0] == "SINCE"
+    expected = _imap_date(datetime.now(KST) - timedelta(hours=36, days=1))
+    assert client.criteria[1] == expected
+    assert _imap_date(datetime(2026, 3, 5)) == "05-Mar-2026"
