@@ -20,6 +20,17 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/harness_autoupdate.py\" || python \"$CLAUDE_PROJECT_DIR/.claude/hooks/harness_autoupdate.py\""
+          }
+        ]
+      }
     ]
   }
 }
