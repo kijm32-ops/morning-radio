@@ -23,6 +23,15 @@ _STATUS_IN_MESSAGE = re.compile(r"error code:\s*(\d{3})", re.IGNORECASE)
 _DAILY_QUOTA = re.compile(r"per day|daily|retry in \d+h", re.IGNORECASE)
 
 
+def is_payment_required(exc: BaseException) -> bool:
+    # Billing exhaustion belongs to the account, not a single model.
+    text = str(exc).lower()
+    return (getattr(exc, "status_code", None) == 402
+            or bool(re.search(r"error code:\s*402", text))
+            or "payment_required" in text
+            or "prepayment credits are depleted" in text)
+
+
 def is_daily_quota_exhausted(exc: BaseException) -> bool:
     return bool(_DAILY_QUOTA.search(str(exc)))
 
@@ -44,7 +53,7 @@ def is_model_unavailable(exc: BaseException) -> bool:
 
 def is_transient(exc: BaseException) -> bool:
     """일시적인 서버/쿼터 오류인지 판단한다. 인증·요청 오류(4xx)와 하루 한도 소진은 재시도하지 않는다."""
-    if is_daily_quota_exhausted(exc):
+    if is_payment_required(exc) or is_daily_quota_exhausted(exc):
         return False
     if "timeout" in type(exc).__name__.lower():
         return True
@@ -106,6 +115,8 @@ def call_with_model_fallback(
                 lambda: call(model), label=f"{label} [{model}]", attempts=attempts, sleep=sleep
             )
         except Exception as exc:
+            if is_payment_required(exc):
+                raise
             if not (is_transient(exc) or is_daily_quota_exhausted(exc) or is_model_unavailable(exc)):
                 raise
             if is_transient(exc):

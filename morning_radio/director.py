@@ -59,7 +59,7 @@ B: 시장이 이미 예상하고 있었다는 건가요, 아니면 다른 이유
 구성:
 - 4~6개 segment.
 - 첫 30~45초 안에 오늘 가장 흥미로운 질문을 던진다.
-- 전체 길이는 target_minutes에 근접하도록 충분한 대화량을 만든다.
+- 전체 길이는 target_minutes에 근접하도록 충분한 대화량을 만든다. 15분 이상을 목표로 핵심 기사에 배경, 용어 풀이, 실제 생활에 미칠 영향과 반대 설명을 더한다. 같은 사실을 반복하거나 시간을 채우기 위한 인사말은 넣지 않는다.
 - segment마다 10~20개의 turn을 권장한다. 짧은 반응 turn이 섞이므로 turn 수가 늘어난다.
 - 마지막은 예측 단정이 아니라 오늘 무엇을 보면 해석이 강화/약화되는지 정리한다.
 """.strip()
@@ -123,5 +123,9 @@ style은 짧은 영어 구문으로 작성해도 된다.
             timeout=DIRECTOR_TIMEOUT_SECONDS,
         ),
         label="director",
+        attempts=2 if settings.free_only else 5,
     )
-    return EpisodePlan.model_validate_json(interaction.output_text)
+    plan = EpisodePlan.model_validate_json(interaction.output_text)
+    if plan.date != today:
+        raise ValueError("Director returned an episode for a different date")
+    return plan

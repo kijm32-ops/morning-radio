@@ -19,5 +19,5 @@ jobs:
       - run: pip install -r requirements.txt
       - name: List models available to this key
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.MORNING_RADIO_FREE_API_KEY }}
         run: python -m morning_radio.list_models | sort

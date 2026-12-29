@@ -73,6 +73,7 @@ def synthesize_segments(
                 timeout=TTS_TIMEOUT_SECONDS,
             ),
             label=f"tts segment {index}",
+            attempts=2 if settings.free_only else 5,
             on_model=use_from,
         )
         audio = getattr(interaction, "output_audio", None)

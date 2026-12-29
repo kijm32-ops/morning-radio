@@ -55,11 +55,15 @@ class Settings:
     kakao_token_encryption_key: str
     player_base_url: str
     source_today_only: bool = False
+    free_only: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
+        free_only = os.getenv("RADIO_FREE_ONLY") == "1"
+        key_name = "MORNING_RADIO_FREE_API_KEY" if free_only else "GEMINI_API_KEY"
         return cls(
-            gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+            gemini_api_key=os.getenv(key_name, "").strip(),
+            free_only=free_only,
             gmail_user=os.getenv("GMAIL_USER", "").strip(),
             gmail_app_password=os.getenv("GMAIL_APP_PASSWORD", "").strip(),
             world_subject=os.getenv("WORLD_SUBJECT", "WORLD BRIEFING").strip(),
@@ -72,8 +76,8 @@ class Settings:
             source_today_only=os.getenv("SOURCE_TODAY_ONLY") == "1",
             source_wait_minutes=_int_env("SOURCE_WAIT_MINUTES", 0),
             required_sources=_list_env("REQUIRED_SOURCES") or ("world", "morning"),
-            director_model=os.getenv("DIRECTOR_MODEL", "gemini-3.8-flash").strip(),
-            tts_model=os.getenv("TTS_MODEL", "gemini-3.8-flash-tts").strip(),
+            director_model="gemini-3.8-flash" if free_only else os.getenv("DIRECTOR_MODEL", "gemini-3.8-flash").strip(),
+            tts_model="gemini-3.8-flash-tts" if free_only else os.getenv("TTS_MODEL", "gemini-3.8-flash-tts").strip(),
             director_fallback_models=_list_env("DIRECTOR_FALLBACK_MODELS"),
             director_thinking_level=os.getenv("DIRECTOR_THINKING_LEVEL", "high").strip(),
             tts_fallback_models=_list_env("TTS_FALLBACK_MODELS"),
@@ -91,12 +95,16 @@ class Settings:
 
     @property
     def director_models(self) -> list[str]:
+        if self.free_only:
+            return ["gemini-3.8-flash"]
         return _unique(
             [self.director_model, *self.director_fallback_models, *DEFAULT_DIRECTOR_FALLBACK_MODELS]
         )
 
     @property
     def tts_models(self) -> list[str]:
+        if self.free_only:
+            return ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
         return _unique([self.tts_model, *self.tts_fallback_models, *DEFAULT_TTS_FALLBACK_MODELS])
 
 
