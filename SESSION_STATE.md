@@ -31,7 +31,7 @@ Keep daily 07:20 KST Morning Radio delivery and 15+ minute substantive target wh
 - 12/23 and 12/25 duplicate generation followed Kakao failure. Fix: determine actual send step success, recover exact same-day verified artifact without invoking Gemini, block incomplete same-day automatic regeneration. No change to Apps Script or other projects.
 - Dedicated free-only credential is required by the build workflow; no fallback to old paid key. Main remains untouched. Free project billing status must be verified in AI Studio before storing the key; code cannot establish billing tier from key alone. No recharge, no auto-reload, no live generation, no notification.
 - Target: 18 minutes, warn if actual runtime <900 seconds; never regenerate merely to pad length.
-- Validation: Python pytest 54 passed; 6 scheduler mock tests passed; compile, workflow YAML/shell syntax, git diff check passed. SDK unit tests required socksio in this cloud environment; not a production dependency change. Central harness clone denied (authentication required), verify/gate NOT_MEASURED.
+- Validation: Python pytest 55 passed; 6 scheduler mock tests passed; compile, workflow YAML/shell syntax, git diff check passed. SDK unit tests required socksio in this cloud environment; not a production dependency change. Central harness clone denied (authentication required), verify/gate NOT_MEASURED.
 
 ## Known risks
 
@@ -41,5 +41,5 @@ Keep daily 07:20 KST Morning Radio delivery and 15+ minute substantive target wh
 
 ## Handoff
 
-- Exact resume point: review branch fix/free-radio-recovery; create or confirm dedicated **Free tier**, billing-disabled Google AI Studio project, save its restricted key as new GitHub Actions secret MORNING_RADIO_FREE_API_KEY, then review/merge with explicit operating approval. Do not change existing key or billing.
+- Exact resume point: review branch fix/free-radio-recovery; use existing Morning radio AI Studio project, Free tier verified (2026-12-29); TTS models each 3 RPM/10 RPD and director 5 RPM/20 RPD, save its restricted key as new GitHub Actions secret MORNING_RADIO_FREE_API_KEY, then review/merge with explicit operating approval. Do not change existing key or billing.
 - Verify next scheduled edition, duration, spend and actual handset receipt separately; no live rerun without approval.

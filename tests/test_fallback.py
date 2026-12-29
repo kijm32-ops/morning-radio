@@ -136,3 +136,17 @@ def test_free_mode_never_uses_old_key_or_configured_paid_models(monkeypatch):
     assert cfg.tts_models == ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
     monkeypatch.setenv("MORNING_RADIO_FREE_API_KEY", "free-test-key")
     assert Settings.from_env().gemini_api_key == "free-test-key"
+
+def test_free_tts_paces_and_stops_at_ten_requests():
+    from morning_radio.tts import FreeTTSBudget, TTSError
+    t = [0.]
+    def sleep(seconds):
+        t[0] += seconds
+    budget = FreeTTSBudget(clock=lambda: t[0], sleep=sleep)
+    for _ in range(10):
+        budget.before_request("flash-tts")
+    assert t[0] == 9 * 21
+    with pytest.raises(TTSError, match="10 requests"):
+        budget.before_request("flash-tts")
+    budget.before_request("lite-tts")
+    assert budget.counts == {"flash-tts": 10, "lite-tts": 1}

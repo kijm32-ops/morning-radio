@@ -92,9 +92,9 @@ git push
 
 ### 무료 한도 우선 / 비용 안전장치
 
-- AI Studio에서 모닝 라디오 전용 프로젝트를 만들고 **Free tier** 및 결제 계정 미연결 상태를 확인한다. 기존 My First Project와 다른 프로젝트의 결제 연결은 바꾸지 않는다. [AI Studio 프로젝트](https://aistudio.google.com/projects), [요금표](https://aistudio.google.com/docs/pricing).
+- AI Studio에서 기존 모닝 라디오 전용 프로젝트(2026년 12월 29일 기준 무료 등급 확인)를 선택하거나, 없다면 새 프로젝트를 만들고 **Free tier** 및 결제 계정 미연결 상태를 확인한다. 기존 My First Project와 다른 프로젝트의 결제 연결은 바꾸지 않는다. [AI Studio 프로젝트](https://aistudio.google.com/projects), [요금표](https://aistudio.google.com/docs/pricing).
 - 전용 API 키를 GitHub Actions Secret `MORNING_RADIO_FREE_API_KEY`로 저장한다. API 키 원문을 코드, 로그, PR에 넣지 않는다. 워크플로는 이 키가 없으면 Gmail/생성 전 중단하며 기존 `GEMINI_API_KEY`로 자동 전환하지 않는다. 코드만으로 키의 실제 결제 연결 여부를 조회/보증할 수 없으므로 Free tier 확인이 필수다.
-- 무료 전용 설정은 Director 3.8 Flash(중간 추론), Voice 3.8 Flash TTS(필요 시 3.8 Flash Lite TTS)만 사용하며, 각 모델의 요청은 최대 두 번이다. 유료 API 호출, 충전, 자동 충전, 별도 제공자 전환은 하지 않는다. 계정 결제 오류(402)에서는 다른 모델도 호출하지 않는다.
+- 무료 전용 설정은 Director 3.8 Flash(중간 추론), Voice 3.8 Flash TTS(필요 시 3.8 Flash Lite TTS)만 사용하며, 각 호출의 재시도는 최대 한 번이다. 확인된 무료 TTS 한도(모델당 분당 3회·일 10회)에 맞춰 요청 시작을 21초 이상 간격으로 조절하고 실행당 모델별 10회 상한을 둔다. 유료 API 호출, 충전, 자동 충전, 별도 제공자 전환은 하지 않는다. 계정 결제 오류(402)에서는 다른 모델도 호출하지 않는다.
 - GitHub Actions는 당일(KST) 실제 Kakao 전송 단계 성공만 발송 완료로 본다. Pages/카카오 실패 뒤에는 이전 실행의 검증된 당일 artifact(대본, 날짜/제목/길이/MP3 해시 일치 또는 게시 가능한 텍스트)를 복구해 재게시/재전송한다. API 키 없이도 복구 가능하다. artifact 누락/손상 시 자동 재생성하지 않는다. 통신 중 응답을 잃은 경우 실제 카카오 수신을 확인한 뒤 수동 재전송 여부를 판단한다.
 - 당일 이전 생성 시도가 실패한 뒤 복구할 완성본이 없다면 자동 재생성하지 않는다. 명시적인 수동 실행에서 `allow_regeneration`을 선택한 경우에만 새 **무료** 시도를 허용한다. 대본까지 실패하면 게시/발송하지 않고, TTS 실패 시 완성 대본만 게시한다.
 - 목표는 15분 이상, 기본 18분이다. 실제 오디오 초수를 manifest에 기록하며 900초 미만은 경고하되 생성한 오디오를 폐기하거나 추가 호출로 시간을 채우지 않는다. 07:05 오디오 마감과 기존 07:20까지 전달 목표는 유지한다.
