@@ -81,6 +81,9 @@ def build() -> int:
     args = parse_args()
     settings = Settings.from_env()
 
+    if settings.free_only and not settings.gemini_api_key:
+        raise RuntimeError("MORNING_RADIO_FREE_API_KEY is required in free-only mode")
+
     if args.source_mode == "gmail":
         sources = collect_waiting_for_required(lambda: collect_from_gmail(settings), settings)
     else:
@@ -107,10 +110,14 @@ def build() -> int:
     mp3_path = combine_to_mp3(segment_paths, args.work_dir / "morning-radio.mp3")
     build_player_site(plan, sources, mp3_path, args.public_dir)
 
+    actual_duration = duration_seconds(mp3_path)
+    if actual_duration < 900:
+        print(f"[duration] target 900s, actual {actual_duration:.1f}s; short episode (no automatic regeneration)", file=sys.stderr)
     manifest = {
         "title": plan.title,
         "date": plan.date,
-        "duration_seconds": duration_seconds(mp3_path),
+        "duration_seconds": actual_duration,
+        "minimum_duration_met": actual_duration >= 900,
         "sources": {item.source: item.status for item in sources},
         "mp3": str(mp3_path),
         "public": str(args.public_dir),

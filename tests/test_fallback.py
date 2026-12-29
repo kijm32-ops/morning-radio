@@ -110,3 +110,43 @@ def test_overload_is_reported_when_last_model_is_retired():
     with pytest.raises(_Err) as info:
         call_with_model_fallback(["a", "b", "old"], call, label="t", attempts=1, sleep=_no_sleep)
     assert info.value.status_code == 503
+
+
+def test_payment_required_is_terminal_even_with_quota_words():
+    calls = []
+    def call(model):
+        calls.append(model)
+        raise _Err(402, "prepayment credits are depleted; daily rate limit")
+    with pytest.raises(_Err):
+        call_with_model_fallback(["a", "b"], call, label="t", sleep=lambda _: pytest.fail("retried"))
+    assert calls == ["a"]
+
+
+def test_free_mode_never_uses_old_key_or_configured_paid_models(monkeypatch):
+    monkeypatch.setenv("RADIO_FREE_ONLY", "1")
+    monkeypatch.setenv("GEMINI_API_KEY", "old-test-key")
+    monkeypatch.delenv("MORNING_RADIO_FREE_API_KEY", raising=False)
+    monkeypatch.setenv("DIRECTOR_MODEL", "unapproved")
+    monkeypatch.setenv("DIRECTOR_FALLBACK_MODELS", "unapproved")
+    monkeypatch.setenv("TTS_MODEL", "unapproved")
+    monkeypatch.setenv("TTS_FALLBACK_MODELS", "unapproved")
+    cfg = Settings.from_env()
+    assert cfg.gemini_api_key == ""
+    assert cfg.director_models == ["gemini-3.8-flash"]
+    assert cfg.tts_models == ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+    monkeypatch.setenv("MORNING_RADIO_FREE_API_KEY", "free-test-key")
+    assert Settings.from_env().gemini_api_key == "free-test-key"
+
+def test_free_tts_paces_and_stops_at_ten_requests():
+    from morning_radio.tts import FreeTTSBudget, TTSError
+    t = [0.]
+    def sleep(seconds):
+        t[0] += seconds
+    budget = FreeTTSBudget(clock=lambda: t[0], sleep=sleep)
+    for _ in range(10):
+        budget.before_request("flash-tts")
+    assert t[0] == 9 * 21
+    with pytest.raises(TTSError, match="10 requests"):
+        budget.before_request("flash-tts")
+    budget.before_request("lite-tts")
+    assert budget.counts == {"flash-tts": 10, "lite-tts": 1}

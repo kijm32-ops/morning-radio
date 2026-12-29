@@ -12,6 +12,10 @@ on:
         description: Run as the daily morning edition
         type: boolean
         default: false
+      allow_regeneration:
+        description: Explicitly allow a new free-tier attempt if a previous build failed without recoverable output
+        type: boolean
+        default: false
   schedule:
     # 06:37 KST. Also serves as a backup for an independent trigger.
     - cron: '37 21 * * *'
@@ -36,33 +40,62 @@ jobs:
       contents: read
       actions: read
     outputs:
-      edition: ${{ steps.episode.outputs.edition }}
+      edition: ${{ steps.recover.outputs.edition || steps.episode.outputs.edition }}
     steps:
-      - name: Check whether today was already delivered
+      - uses: actions/checkout@v4
+      - name: Check today’s generation and delivery
         id: daily
-        if: env.MORNING_EDITION == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TZ: Asia/Seoul
+          ALLOW_REGENERATION: ${{ inputs.allow_regeneration }}
         run: |
-          midnight_epoch=$(date -d 'today 00:00' +%s)
-          midnight=$(date -u -d "@$midnight_epoch" +%Y-%m-%dT%H:%M:%SZ)
-          recent=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/build-radio.yml/runs" \
-            -f branch="$GITHUB_REF_NAME" -f status=success -f created=">=$midnight" -F per_page=1 \
-            --jq '.total_count')
-          if (( recent > 0 )); then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Today's episode was already delivered." >> "$GITHUB_STEP_SUMMARY"
+          args=()
+          if [[ "$MORNING_EDITION" == true ]]; then args+=(--morning); fi
+          if [[ "$ALLOW_REGENERATION" == true ]]; then args+=(--allow-regeneration); fi
+          python -m morning_radio.recovery decide "${args[@]}" >> "$GITHUB_OUTPUT"
+      - name: Reject premature scheduled runs
+        if: steps.daily.outputs.mode == 'early'
+        run: |
+          echo "::error::Scheduled run too early for the intended morning edition; independent trigger may start at 06:40."
+          exit 1
+      - name: Stop if an earlier incomplete build already attempted generation
+        if: steps.daily.outputs.mode == 'blocked'
+        run: |
+          echo "::error::Earlier generation attempted today. Review artifacts; no automatic regeneration."
+          exit 1
+      - name: Recover previous episode
+        id: recover
+        if: steps.daily.outputs.mode == 'recover'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR_RUN: ${{ steps.daily.outputs.run_id }}
+        run: |
+          gh run download "$PRIOR_RUN" --name "morning-radio-$PRIOR_RUN" --dir recovered
+          edition=$(python -m morning_radio.recovery verify recovered)
+          mv recovered/output output
+          if [[ "$edition" == audio ]]; then
+            mv recovered/public public
+          else
+            mv recovered/published-text published-text
           fi
-      - uses: actions/checkout@v4
-        if: steps.daily.outputs.skip != 'true'
+          echo "edition=$edition" >> "$GITHUB_OUTPUT"
+          echo "Reusing today's completed episode from run $PRIOR_RUN without Gemini." >> "$GITHUB_STEP_SUMMARY"
+      - name: Require dedicated free-tier credential
+        if: steps.daily.outputs.mode == 'generate'
+        env:
+          FREE_KEY: ${{ secrets.MORNING_RADIO_FREE_API_KEY }}
+        run: |
+          if [[ -z "$FREE_KEY" ]]; then
+            echo "::error::Missing MORNING_RADIO_FREE_API_KEY. Paid key is not a fallback."
+            exit 1
+          fi
       - uses: actions/setup-python@v5
-        if: steps.daily.outputs.skip != 'true'
+        if: steps.daily.outputs.mode == 'generate'
         with:
           python-version: '3.12'
           cache: pip
       - name: Install Python dependencies
-        if: steps.daily.outputs.skip != 'true'
+        if: steps.daily.outputs.mode == 'generate'
         run: pip install -r requirements.txt
       # Downloading ffmpeg's packages once took 22 minutes (Ubuntu mirror at
       # 49 kB/s, run 47925470034) and the morning build missed its 07:05 deadline.
@@ -70,7 +103,7 @@ jobs:
       # and any package the runner image moved past.
       - name: Restore ffmpeg packages
         id: apt-cache
-        if: steps.daily.outputs.skip != 'true'
+        if: steps.daily.outputs.mode == 'generate'
         uses: actions/cache/restore@v4
         with:
           path: ~/apt-cache
@@ -78,7 +111,7 @@ jobs:
           restore-keys: apt-ffmpeg-${{ runner.os }}-
       - name: Install ffmpeg
         id: install-ffmpeg
-        if: steps.daily.outputs.skip != 'true'
+        if: steps.daily.outputs.mode == 'generate'
         run: |
           mkdir -p ~/apt-cache/partial
           sudo timeout 600 apt-get update
@@ -94,25 +127,20 @@ jobs:
           path: ~/apt-cache
           key: apt-ffmpeg-${{ runner.os }}-${{ github.run_id }}
       - name: Ensure ffmpeg exists
-        if: steps.daily.outputs.skip != 'true'
+        if: steps.daily.outputs.mode == 'generate'
         run: ffmpeg -version >/dev/null && ffprobe -version >/dev/null
       - name: Build episode
         id: episode
-        if: steps.daily.outputs.skip != 'true'
+        if: steps.daily.outputs.mode == 'generate'
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MORNING_RADIO_FREE_API_KEY: ${{ secrets.MORNING_RADIO_FREE_API_KEY }}
+          RADIO_FREE_ONLY: '1'
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          # Optional repository variables, comma-separated, tried in order when the
-          # main model stays overloaded or its daily quota is spent.
-          DIRECTOR_FALLBACK_MODELS: ${{ vars.DIRECTOR_FALLBACK_MODELS }}
-          TTS_FALLBACK_MODELS: ${{ vars.TTS_FALLBACK_MODELS }}
-          DIRECTOR_THINKING_LEVEL: ${{ vars.DIRECTOR_THINKING_LEVEL || 'high' }}
+          DIRECTOR_THINKING_LEVEL: medium
           SOURCE_MODE: ${{ inputs.source_mode || 'gmail' }}
           # Only this morning's mails: yesterday's briefing must not be read again.
           SOURCE_MAX_AGE_HOURS: '12'
-        # Exit code 75 means Gemini was still overloaded after in-process retries
-        # and model fallback. Wait and rebuild from scratch, up to three runs in all.
         run: |
           if [[ "$MORNING_EDITION" == true ]]; then
             export TZ=Asia/Seoul SOURCE_TODAY_ONLY=1
@@ -140,22 +168,19 @@ jobs:
             fi
             exit 0
           fi
-          for run in 1 2 3; do
-            code=0
-            python -m morning_radio.main --source-mode "$SOURCE_MODE" || code=$?
-            if [ "$code" -ne 75 ]; then
-              if [ "$code" -eq 0 ]; then echo "edition=audio" >> "$GITHUB_OUTPUT"; fi
-              exit "$code"
-            fi
-            if [ "$run" -lt 3 ]; then
-              echo "::warning::Gemini overloaded (run $run/3); trying again in 5 minutes."
-              sleep 300
-            fi
-          done
-          echo "::error::Gemini stayed overloaded after 3 runs."
-          exit 1
+          # One attempt per run. Never regenerate a complete/partial output automatically.
+          code=0
+          python -m morning_radio.main --source-mode "$SOURCE_MODE" --text-fallback-dir output/text-edition || code=$?
+          if (( code == 0 )); then
+            echo "edition=audio" >> "$GITHUB_OUTPUT"
+          elif [[ -s output/text-edition/index.html ]]; then
+            mv output/text-edition published-text
+            echo "edition=text" >> "$GITHUB_OUTPUT"
+          else
+            exit "$code"
+          fi
       - name: Upload diagnostic artifact
-        if: always() && steps.daily.outputs.skip != 'true'
+        if: always() && (steps.daily.outputs.mode == 'generate' || steps.daily.outputs.mode == 'recover')
         uses: actions/upload-artifact@v4
         with:
           name: morning-radio-${{ github.run_id }}
@@ -166,10 +191,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Upload Pages artifact
-        if: steps.episode.outputs.edition != ''
+        if: steps.recover.outputs.edition != '' || steps.episode.outputs.edition != ''
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ steps.episode.outputs.edition == 'text' && 'published-text' || 'public' }}
+          path: ${{ (steps.recover.outputs.edition || steps.episode.outputs.edition) == 'text' && 'published-text' || 'public' }}
 
   deploy:
     needs: build

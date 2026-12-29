@@ -1,54 +1,45 @@
 # Session State
 
-Updated: 2026-12-06
+Updated: 2026-12-29
 
 ## Execution profile
 
-ENVIRONMENT: MACBOOK
+ENVIRONMENT: CLOUD
 ROLE: CODEX
 PHASE: EXECUTE
 MODEL: GPT-6
 REASONING: N/A
-EXPECTED_USAGE: HIGH
+EXPECTED_USAGE: MEDIUM
 FAST_MODE: OFF
 PROFILE_STATUS: READY
 PROFILE_FALLBACK: ENVIRONMENT_LIMIT
 COMPLEXITY: 3
-AMBIGUITY: 2
-RISK: 3
-SCOPE: 3
-WORKLOAD: 3
+AMBIGUITY: 1
+RISK: 2
+SCOPE: 2
+WORKLOAD: 2
 ESCALATION_COUNT: 0
+EXECUTOR: Dot
 
 ## Current goal
 
-매일 07:20 KST까지 당일 오디오·카카오 링크를 확인한다.
+Keep daily 07:20 KST Morning Radio delivery and 15+ minute substantive target while avoiding paid Gemini calls and duplicate generation.
 
-## Checkpoint (2026-12-06)
+## Checkpoint (2026-12-29)
 
-- 기준: 운영 main `025486e`. 12/5·12/6 예약 실행은 5시간 이상 늦게 시작했다.
-- Apps Script 개인용 모닝·월드의 일일 트리거를 05:00~06:00 KST로 변경하고 저장값을 재확인했다. 가입자용 WorldbriefingEnroll 트리거는 변경 대상에서 제외했다.
-- 오전판은 당일 자료만 조회하고 06:55에 자료 대기를 마감한다. 07:05까지 오디오를 완성하지 못하면 이미 생성한 대본을 게시할 수 있다. 외부 Apps Script 트리거 코드와 중복 검사도 추가했다.
-- 검증: Python 35개, 스케줄러 모의 검사 3개, 컴파일, actionlint 통과. 실제 예약 결과와 새 대본 게시 분기는 운영 재생 확인 대기.
-- 다음 시작점: 새 Apps Script에 저장소 전용 토큰을 연결하고, 다음 아침의 메일 도착·Actions 시작·Pages·카카오·오디오 재생을 확인한다.
+- Main baseline: 0ff2915c. Run #59 stopped at Gemini HTTP 402 (depleted prepaid credits); World/Morning/PTIS collected normally.
+- 12/23 and 12/25 duplicate generation followed Kakao failure. Fix: determine actual send step success, recover exact same-day verified artifact without invoking Gemini, block incomplete same-day automatic regeneration. No change to Apps Script or other projects.
+- Dedicated free-only credential is required by the build workflow; no fallback to old paid key. Main remains untouched. Free project billing status must be verified in AI Studio before storing the key; code cannot establish billing tier from key alone. No recharge, no auto-reload, no live generation, no notification.
+- Target: 18 minutes, warn if actual runtime <900 seconds; never regenerate merely to pad length.
+- Validation: Python pytest 55 passed; 6 scheduler mock tests passed; compile, workflow YAML/shell syntax, git diff check passed. SDK unit tests required socksio in this cloud environment; not a production dependency change. Central harness clone denied (authentication required), verify/gate NOT_MEASURED.
 
 ## Known risks
 
-- Gemini 무료 등급 Director 모델 하루 20회 한도. 과부하로 3번 재실행하면 Director 호출이 최대 15회까지 쓰일 수 있다.
-- GitHub 예약 실행은 지연되거나 건너뛸 수 있다.
-- 소스를 Gmail 제목으로 찾으므로 브리핑 메일 제목이 바뀌면 해당 소스가 실패한다.
-
-## Last validated
-
-- 2026-12-04: 예약 실행(run 47211057932) gemini-3.8-flash 503 3회 → 실패. 수동 실행(run 47233960467): 3.8-flash 503·타임아웃, 3.7-flash 429, 3.5-flash 503 후 gemini-2.5-flash 404(신규 사용자 미제공)로 비과부하 오류 종료. 로컬 pytest 33 passed(Linux Python venv).
-- 예약 실행 run 47211057932는 cron 22:45 UTC인데 21:51 UTC에 생성됐다(원인 미확인).
-- 2026-12-01: macOS Python 3.12 `.venv`에서 `python -m pytest -q` 22 passed. 수동 실행(run 46658010495): World·Morning 소스 정상, Director가 Gemini 503 과부하로 5회 재시도 후 실패.
-- 2026-10-06: 수동 실행이 Gemini 무료 등급 하루 20회 한도로 실패. 모델명 `gemini-3.8-flash`는 유효함을 오류 메시지로 확인.
+- Free tier rate limits/availability and actual Korean multi-speaker output remain unverified; fallback is a finished text edition. No paid key fallback.
+- GitHub diagnostic artifacts expire after 7 days; invalid or missing same-day recovery artifact fails closed, no paid/new generation.
+- A Kakao timeout after a request is sent can leave receipt uncertain. Check handset before an explicit manual resend in that case.
 
 ## Handoff
 
-- Previous environment: 없음
-- Previous role: 없음
-- Next role: 없음
-- Reason: 없음
-- Exact resume point: `claude/radio-0720` 병합 후 다음 06:37 KST 예약 실행 결과를 확인한다.
+- Exact resume point: review branch fix/free-radio-recovery; use existing Morning radio AI Studio project, Free tier verified (2026-12-29); TTS models each 3 RPM/10 RPD and director 5 RPM/20 RPD, save its restricted key as new GitHub Actions secret MORNING_RADIO_FREE_API_KEY, then review/merge with explicit operating approval. Do not change existing key or billing.
+- Verify next scheduled edition, duration, spend and actual handset receipt separately; no live rerun without approval.
